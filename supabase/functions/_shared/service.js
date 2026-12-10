@@ -1,21 +1,26 @@
-import {newTable,join,seatFor,move,tick,visible} from './game.js';
-import {tileName} from './tiles.js';
-const actions=new Set(['create','sync','join','discard','claim','hu','leave','deal','rename']);
+import {newTable,join,seatFor,move,tick,visible,turnKey} from './game.js';
+import {writeRoast,speakRoast} from './roast.js';
+const actions=new Set(['create','sync','join','discard','claim','hu','leave','deal','rename','voice']);
 function nickname(name){
  if(typeof name!=='string'||!name.trim()||[...name.trim()].length>18)throw Error('Choose a nickname of 1–18 characters.');
  return name.trim();
 }
-async function makeRoast(key,roast){
- if(!key)return;
+async function updateRoast(store,id,roast){
+ for(let n=0;n<4;n++){
+  const r=await store.get(id);if(!r||r.state.lastRoast?.seq!==roast.seq)return false;
+  r.state.lastRoast={...roast};if(await store.save(id,r.revision,r.state))return true;
+ }
+ return false;
+}
+async function finishRoast(store,id,roast,key){
+ await writeRoast(key,roast);
+ roast.audio=key?'recording':'device';
+ if(!await updateRoast(store,id,roast)||!key)return;
  try{
-  const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(4500),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({
-   model:'gpt-4o-mini',max_tokens:64,temperature:1,
-   messages:[{role:'system',content:'You are Auntie May at a friendly Singapore mahjong table. Return one playful Singlish roast under 22 words about the discarded tile. No personal insults or stereotypes. No private hand information. No quotes, stage directions or emoji.'},{role:'user',content:'Discard: '+tileName(roast.tile)+'. Mood: '+({pair:'dramatic breakup',honor:'wind or dragon pun',connected:'neighbourhood gossip',loose:'lonely tile'}[roast.kind])+'.'}]
-  })});
-  if(!response.ok)return;
-  const text=(await response.json()).choices?.[0]?.message?.content?.trim();
-  if(text){roast.text=text.slice(0,220);roast.source='ai';}
- }catch{/* The playable hand keeps its local house line if the provider is unavailable. */}
+  const data=await speakRoast(key,roast);
+  await store.saveAudio(id,roast.seq,data);roast.audio='ready';
+ }catch{roast.audio='device';}
+ await updateRoast(store,id,roast);
 }
 export async function handle(store,actor,body,{now=Date.now(),key=null,defer=null}={}){
  const {action,id}=body;
@@ -30,6 +35,10 @@ export async function handle(store,actor,body,{now=Date.now(),key=null,defer=nul
   const g=row.state;let i=seatFor(g,actor);
   if(i<0&&!['sync','join'].includes(action))return [403,{error:'Join the table first.'}];
   if(i<0&&action==='sync')return [200,{id,revision:row.revision,...visible(g,-1)}];
+  if(action==='voice'){
+   if(!Number.isInteger(body.seq)||body.seq!==g.lastRoast?.seq)return [404,{error:'That roast has passed.'}];
+   const data=await store.getAudio(id,body.seq);return data?[200,{data,mime:'audio/mpeg'}]:[404,{error:'Voice is still warming up.'}];
+  }
   let changed=false;
   if(i>=0&&now-g.seats[i].seen>20000){g.seats[i].seen=now;changed=true;}
   if(action==='sync'||action==='join')changed=tick(g,now)||changed;
@@ -38,21 +47,17 @@ export async function handle(store,actor,body,{now=Date.now(),key=null,defer=nul
    if(action==='join'){
     join(g,actor,nickname(body.name),now);i=seatFor(g,actor);changed=true;
    }else if(action!=='sync'){
-    if(body.revision!==row.revision)return [409,{error:'The table changed. Choose your move again.',id,revision:row.revision,...visible(g,i)}];
+    const stale=body.turnKey?body.turnKey!==turnKey(g):body.revision!==row.revision;
+    if(stale&&!['leave','rename'].includes(action))return [409,{error:'The table changed. Choose your move again.',id,revision:row.revision,...visible(g,i)}];
     if(action==='rename')body.name=nickname(body.name);
     move(g,i,action,body,now);changed=true;
     if(action==='discard'&&g.lastRoast)roast={...g.lastRoast};
    }
   }catch(e){return [400,{error:e.message}];}
   if(changed&&!await store.save(id,row.revision,g))continue;
-  if(roast&&key){
-   const update=async()=>{
-    await makeRoast(key,roast);
-    if(roast.source!=='ai')return;
-    // An older completion must never overwrite a newer discard.
-    for(let n=0;n<3;n++){const r=await store.get(id);if(!r||r.state.lastRoast?.seq!==roast.seq)return;r.state.lastRoast=roast;if(await store.save(id,r.revision,r.state))return;}
-   };
-   if(defer)defer(update());else await update();
+  if(roast){
+   const job=finishRoast(store,id,roast,key);
+   if(defer)defer(job);else await job;
   }
   return [200,{id,revision:row.revision+(changed?1:0),...visible(g,seatFor(g,actor))}];
  }

@@ -18,8 +18,8 @@ export async function request(body){
  if(status>=400){const err=Error(data?.error||'This move could not be saved.');err.state=data?.joined?data:null;throw err;}
  return data;
 }
-export function subscribe(id,refresh){
+export function subscribe(id,refresh,onStatus){
  if(!client)return ()=>{};
- const channel=client.channel('table-'+id).on('postgres_changes',{event:'*',schema:'public',table:'mahjong_updates',filter:'id=eq.'+id},refresh).subscribe(s=>{if(s==='SUBSCRIBED')refresh();});
+ const channel=client.channel('table-'+id).on('postgres_changes',{event:'*',schema:'public',table:'mahjong_updates',filter:'id=eq.'+id},refresh).subscribe(s=>{onStatus(s==='SUBSCRIBED');if(s==='SUBSCRIBED')refresh();});
  return ()=>client.removeChannel(channel);
 }

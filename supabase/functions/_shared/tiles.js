@@ -1,6 +1,6 @@
 export const WINDS=['East','South','West','North'];
 export const WIND_CHARS=['東','南','西','北'];
-export const BOT_NAMES=['Uncle Huat','Auntie May','Ah Beng','Jia Jia'];
+export const BOT_NAMES=['Uncle Huat','Auntie May','Uncle Huat','Jia Jia'];
 export function tileName(t){
  if(t>=27)return ['East wind','South wind','West wind','North wind','Red dragon','Green dragon','White dragon'][t-27];
  return (t%9+1)+' '+['dots','bamboo','characters'][Math.floor(t/9)];

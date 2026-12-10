@@ -1,4 +1,5 @@
-import {winning,choices,botDiscard,BOT_NAMES,tileName,value} from './tiles.js';
+import {winning,choices,botDiscard,BOT_NAMES,tileName} from './tiles.js';
+import {speakerFor} from './voices.js';
 const BOT_DELAY=1050,CLAIM_MS=18000,ABSENT_MS=95000;
 function random(n){return Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*n);}
 function shuffled(){
@@ -24,20 +25,21 @@ function win(g,seat,tile,selfDraw){
  g.outcome={seat,tile,selfDraw};g.phase='over';g.pending=null;
  log(g,g.seats[seat].name+(selfDraw?' won by self-draw.':' won on a discard.'));
 }
-const localLines={
- pair:['Aiyo, split a pair! Even my slippers stay together better, leh.','Wah, got a pair also want to break up. This one drama serial ah?'],
- connected:['That tile had neighbours, you know. Now they all gossiping already.','Your tiles just became friends, then you separate them. Steady lah.'],
- honor:['Wind so strong, your tile fly away already.','Send dragon out so early. Later it come back ask for ang bao!'],
- loose:['This one sitting alone so long, even auntie feel paiseh.','Goodbye, lonely tile. Go downstairs find your own kakis lah.']
+const houseLines={
+ uncle:['Wah, that one you also let go? Your tiles got early retirement scheme ah?','Tile go out faster than my kopi order, sia.','Steady lah. Next time give the tile a farewell dinner first.'],
+ jia:['You discard like the last MRT leaving already, sia.','That tile got evicted before it even unpacked, leh.','Wah, express delivery! Other people say thank you already.'],
+ auntie:['Aiyo, tile just sat down, you send it downstairs already!','Wah, so generous today! Got housewarming gift also or not?','You play so fast, auntie haven’t even stirred her kopi.']
 };
-function remark(g,hand,tile,seat){
- const kind=hand.filter(t=>t===tile).length>1?'pair':tile>=27?'honor':value(hand,tile)>0?'connected':'loose';
- const lines=localLines[kind];g.roastSeq++;
- g.lastRoast={seq:g.roastSeq,text:lines[(g.roastSeq+tile)%lines.length],source:'house',name:g.seats[seat].name,tile,kind};
+function remark(g,tile,seat){
+ g.roastSeq++;
+ const speaker=speakerFor(g.roastSeq),lines=houseLines[speaker];
+ // Commentary uses only public information from the discard pile.
+ const repeated=g.river.some(r=>r.tile===tile);
+ g.lastRoast={seq:g.roastSeq,speaker,text:lines[(g.roastSeq+tile)%lines.length],source:'house',audio:'pending',name:g.seats[seat].name,tile,kind:repeated?'repeat':tile>=27?'honor':'number'};
 }
 function discard(g,seat,tile,now){
  const s=g.seats[seat],idx=s.hand.indexOf(tile);if(idx<0)throw Error('That tile is no longer in your hand.');
- if(s.actor)remark(g,s.hand,tile,seat);
+ if(s.actor)remark(g,tile,seat);
  s.hand.splice(idx,1);g.drawn=null;
  const record={tile,seat,claimed:false};g.river.push(record);g.lastPlay={...record,turn:g.river.length};
  log(g,s.name+' discarded '+tileName(tile)+'.');
@@ -105,10 +107,11 @@ export function move(g,i,action,payload,now=Date.now()){
  if(action==='discard'&&Number.isInteger(payload.tile)){discard(g,i,payload.tile,now);return;}
  throw Error('That move is unavailable.');
 }
+export function turnKey(g){return [g.round,g.phase,g.turn,g.wall.length,g.river.length].join('-');}
 export function visible(g,i){
  const me=g.seats[i];if(!me)return {joined:false,full:g.seats.every(s=>s.actor)};
  const seats=g.seats.map((s,j)=>({name:s.name,bot:!s.actor,count:s.hand.length,melds:s.melds,winningHand:g.outcome?.seat===j?s.hand:null}));
- return {joined:true,seat:i,round:g.round,dealer:g.dealer,turn:g.turn,phase:g.phase,wall:g.wall.length,seats,hand:[...me.hand].sort((a,b)=>a-b),drawn:g.turn===i?g.drawn:null,river:g.river,lastPlay:g.lastPlay,
+ return {joined:true,turnKey:turnKey(g),seat:i,round:g.round,dealer:g.dealer,turn:g.turn,phase:g.phase,wall:g.wall.length,seats,hand:[...me.hand].sort((a,b)=>a-b),drawn:g.turn===i?g.drawn:null,river:g.river,lastPlay:g.lastPlay,
  claims:g.pending&&!g.pending.answers[i]?g.pending.offers[i]:[],claimUntil:g.pending?.until??null,
  canWin:g.phase==='discard'&&g.turn===i&&winning(me.hand,me.melds.length),outcome:g.outcome,history:g.history,lastRoast:g.lastRoast};
 }

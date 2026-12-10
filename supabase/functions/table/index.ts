@@ -12,6 +12,8 @@ Deno.serve(async(req:Request)=>{
  if(error||!user)return reply({error:'Session expired. Reload to join again.'},401);
  const table=()=>admin.from('mahjong_tables');
  const store={
+  saveAudio:async(id:string,seq:number,audio:string)=>{const {error}=await admin.rpc('mahjong_save_voice',{room:id,turn_seq:seq,clip:audio});if(error)throw error;},
+  getAudio:async(id:string,seq:number)=>{const {data,error}=await admin.from('mahjong_voice').select('audio').eq('room_id',id).eq('seq',seq).maybeSingle();if(error)throw error;return data?.audio;},
   create:async(id:string,state:unknown)=>{const {error}=await table().insert({id,state});if(error)throw error;},
   get:async(id:string)=>{const {data,error}=await table().select('state,revision').eq('id',id).maybeSingle();if(error)throw error;return data;},
   save:async(id:string,rev:number,state:unknown)=>{const {data,error}=await table().update({state,revision:rev+1}).eq('id',id).eq('revision',rev).select('id');if(error)throw error;return data.length===1;}
