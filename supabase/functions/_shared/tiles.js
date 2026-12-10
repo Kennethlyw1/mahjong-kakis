@@ -12,9 +12,10 @@ export function tileName(t) {
       "Green dragon",
       "White dragon",
     ][t - 27];
-  return (
-    (t % 9) + 1 + " " + ["dots", "bamboo", "characters"][Math.floor(t / 9)]
-  );
+  const rank = (t % 9) + 1;
+  const suit = Math.floor(t / 9);
+  const names = rank === 1 ? ["dot", "bamboo", "character"] : ["dots", "bamboo", "characters"];
+  return rank + " " + names[suit];
 }
 export function winning(hand, opened = 0) {
   if (hand.length !== 14 - 3 * opened) return false;

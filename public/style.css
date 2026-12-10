@@ -1608,8 +1608,9 @@ input[type="text"] {
 }
 @media (max-width: 700px) {
   .clubinner {
-    min-height: 82px;
-    gap: 3px;
+    min-height: 61px;
+    padding: 3px 0;
+    gap: 2px;
   }
   .clubinner p {
     font-size: 12px;
@@ -2486,6 +2487,7 @@ input[type="text"] {
 @media (max-width: 700px) {
   .layout {
     display: flex;
+    gap: 8px;
   }
   .peopleRail {
     align-self: stretch;
