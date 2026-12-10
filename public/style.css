@@ -2268,7 +2268,9 @@ input[type="text"] {
   object-fit: cover;
 }
 .railPortrait {
-  object-position: center 32%;
+  position: absolute;
+  inset: 0;
+  object-position: center 40%;
   mix-blend-mode: multiply;
 }
 .railMedia .videoFace {
@@ -2499,10 +2501,10 @@ input[type="text"] {
     gap: 9px;
   }
   .railMedia {
-    aspect-ratio: 1.95;
+    aspect-ratio: 1.65;
   }
   .railPortrait {
-    object-position: center 34%;
+    object-position: center 42%;
   }
   .railTop .cameraBtn {
     font-size: 12px;
