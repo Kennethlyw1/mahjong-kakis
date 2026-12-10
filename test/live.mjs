@@ -144,6 +144,9 @@ try {
     true,
   );
   await shot(b, "mobile");
+  await b.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= 320));
+  await b.setViewportSize({ width: 390, height: 844 });
   console.log("PASS: invite, anonymous seats, responsive rack.");
   await a.getByRole("button", { name: "Turn camera on" }).click();
   await hasRemoteFrames(b);

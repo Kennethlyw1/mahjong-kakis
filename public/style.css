@@ -2603,3 +2603,10 @@ input[type="text"] {
     border-color: #97621c;
   }
 }
+
+.rulesShort { display: none; }
+@media (max-width: 360px) {
+  .rulesFull { display: none; }
+  .rulesShort { display: inline; }
+  .nav { gap: 4px; }
+}
