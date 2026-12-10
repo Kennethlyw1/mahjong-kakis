@@ -1,16 +1,55 @@
 import {request,videoChannel} from './network.js';
 let room=null,self=null,local=null,opening=false,options=null,iceExpires=0;
 let changed=()=>{},notify=()=>{},roster=new Set();
+const relays=new Map();
+let frameTimer=null,feed=null,canvas=null,frameBusy=false,frameSeq=0;
 const channels=new Map(),outbound=new Map(),inbound=new Map(),streams=new Map(),queued=new Map();
 export const ownCameraOn=()=>!!local;
 export const isOpening=()=>opening;
-export const streamFor=peer=>peer===self?local:streams.get(peer);
+export const streamFor=peer=>peer===self?local:streams.get(peer)||relays.get(peer)?.stream||relays.get(peer)?.url;
+export const relayOnly=peer=>!streams.has(peer)&&relays.has(peer);
 export const onCameraState=(fn,report)=>{changed=fn;notify=report;};
 const pcMap=direction=>direction==='out'?outbound:inbound;
 function closeConnection(peer,direction){
  const map=pcMap(direction),entry=map.get(peer);
  if(entry){entry.pc.onconnectionstatechange=null;entry.pc.onicecandidate=null;entry.pc.ontrack=null;entry.pc.close();map.delete(peer);queued.delete(entry.call);}
  if(direction==='in'&&streams.delete(peer))changed();
+}
+function clearRelay(peer){
+ const r=relays.get(peer);if(!r)return;
+ clearTimeout(r.expiry);r.stream?.getTracks().forEach(t=>t.stop());relays.delete(peer);changed();
+}
+// A small private, live JPEG relay keeps blocked-NAT tables connected until direct WebRTC is ready.
+async function transmitFrames(){
+ if(frameBusy||!local||!feed?.videoWidth||!channels.get(self)?.ready||document.hidden)return;
+ const audience=[...roster].filter(p=>p!==self&&channels.get(p)?.ready&&outbound.get(p)?.pc.connectionState!=='connected');
+ if(!audience.length)return;
+ frameBusy=true;
+ try{
+  canvas.width=240;canvas.height=Math.round(240*feed.videoHeight/feed.videoWidth);
+  canvas.getContext('2d').drawImage(feed,0,0,canvas.width,canvas.height);
+  const jpg=canvas.toDataURL('image/jpeg',.52);
+  await channels.get(self)?.api.send({kind:'frame',audience,seq:++frameSeq,jpg});
+ }catch{}finally{frameBusy=false;}
+}
+function startRelay(){
+ if(feed)return;feed=document.createElement('video');feed.autoplay=true;feed.muted=true;feed.playsInline=true;feed.srcObject=local;feed.play().catch(()=>{});
+ canvas=document.createElement('canvas');frameTimer=setInterval(transmitFrames,320);
+}
+async function readFrame(peer,m){
+ if(!Array.isArray(m.audience)||!m.audience.includes(self)||typeof m.jpg!=='string'||m.jpg.length>70000||!m.jpg.startsWith('data:image/jpeg;base64,')||streams.has(peer))return;
+ let view=relays.get(peer);
+ if(!view){
+  const surface=document.createElement('canvas');surface.width=240;surface.height=180;
+  view={surface,stream:surface.captureStream?.(6),last:-1,url:null};relays.set(peer,view);
+ }
+ const img=new Image();img.src=m.jpg;await img.decode().catch(()=>{});
+ if(!img.naturalWidth||relays.get(peer)!==view||m.seq<=view.last)return;
+ const first=view.last===-1;view.last=m.seq;view.url=m.jpg;
+ if(view.surface.width!==img.width||view.surface.height!==img.height){view.surface.width=img.width;view.surface.height=img.height;}
+ view.surface.getContext('2d').drawImage(img,0,0);
+ clearTimeout(view.expiry);view.expiry=setTimeout(()=>clearRelay(peer),6000);
+ if(first)changed();else if(!view.stream)attach();
 }
 async function iceConfig(){
  if(!options||Date.now()>iceExpires){
@@ -35,7 +74,11 @@ async function make(peer,direction,call){
    if(direction==='in')send(peer,{kind:'hello'}).catch(()=>{});
   }
  };
- if(direction==='in')pc.ontrack=e=>{streams.set(peer,e.streams[0]||new MediaStream([e.track]));changed();};
+ if(direction==='in')pc.ontrack=e=>{
+  const stream=e.streams[0]||new MediaStream([e.track]);
+  const ready=()=>{if(inbound.get(peer)?.pc!==pc)return;streams.set(peer,stream);clearRelay(peer);changed();};
+  e.track.onunmute=ready;if(!e.track.muted&&pc.connectionState==='connected')ready();
+ };
  return pc;
 }
 const offering=new Set();
@@ -55,9 +98,11 @@ async function flush(call,pc){
  for(const c of candidates)await pc.addIceCandidate(c).catch(()=>{});
 }
 async function receive(from,m){
- if(!m||m.to!==self||!roster.has(from)||from===self)return;
+ if(!m||!roster.has(from)||from===self)return;
+ if(m.kind==='frame'){await readFrame(from,m);return;}
+ if(m.to!==self)return;
  if(m.kind==='hello'){if(local)await offer(from,true);return;}
- if(m.kind==='off'){closeConnection(from,'in');return;}
+ if(m.kind==='off'){closeConnection(from,'in');clearRelay(from);return;}
  if(typeof m.call!=='string'||m.call.length>48)return;
  if(m.kind==='offer'){
   const pc=await make(from,'in',m.call);if(!pc)return;
@@ -82,7 +127,7 @@ export function syncSeats(g){
  if(room!==g.id||self!==g.seats[g.seat].peer){shutdown();room=g.id;self=g.seats[g.seat].peer;}
  const next=new Set(g.seats.filter(s=>!s.bot&&s.peer).map(s=>s.peer));
  roster=next;
- for(const [p,ch] of channels){if(!next.has(p)){ch.api.close();channels.delete(p);closeConnection(p,'in');closeConnection(p,'out');}}
+ for(const [p,ch] of channels){if(!next.has(p)){ch.api.close();channels.delete(p);closeConnection(p,'in');closeConnection(p,'out');clearRelay(p);}}
  // A solo player can preview their own camera before a friend joins.
  if(next.size<2)return;
  for(const p of next){
@@ -102,19 +147,21 @@ export async function toggle(){
  try{
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:24}},audio:false});
   if(room!==expected||!room){stream.getTracks().forEach(t=>t.stop());return;}
-  local=stream;local.getVideoTracks()[0].onended=stopLocal;changed();
+  local=stream;frameSeq=0;startRelay();local.getVideoTracks()[0].onended=stopLocal;changed();
   for(const p of roster)if(p!==self&&channels.get(p)?.ready)offer(p).catch(()=>{});
  }catch(e){notify(e.name==='NotAllowedError'?'Camera permission was denied. You can keep playing.':e.name==='NotFoundError'?'No camera found on this device.':'Could not open the camera.');}
  finally{opening=false;changed();}
 }
 export function attach(){
+ document.querySelectorAll('img[data-relay]').forEach(img=>{const url=relays.get(img.dataset.relay)?.url;if(url&&img.src!==url)img.src=url;});
  document.querySelectorAll('video[data-peer]').forEach(el=>{
-  const s=streamFor(el.dataset.peer)||null;if(el.srcObject===s)return;
+  const value=streamFor(el.dataset.peer),s=value instanceof MediaStream?value:null;if(el.srcObject===s)return;
   el.muted=true;el.playsInline=true;el.srcObject=s;if(s)el.play().catch(()=>{});
  });
 }
 function stopLocal(){
  if(!local)return;
+ clearInterval(frameTimer);if(feed){feed.pause();feed.srcObject=null;feed=null;}canvas=null;
  const running=local;local=null;running.getTracks().forEach(t=>{t.onended=null;t.stop();});
  for(const p of roster)if(p!==self)send(p,{kind:'off'}).catch(()=>{});
  for(const p of outbound.keys())closeConnection(p,'out');
@@ -124,6 +171,7 @@ export function shutdown(){
  const hadRoom=room;stopLocal();
  for(const p of [...inbound.keys()])closeConnection(p,'in');for(const p of [...outbound.keys()])closeConnection(p,'out');
  for(const ch of channels.values())ch.api?.close();channels.clear();roster.clear();queued.clear();streams.clear();self=null;room=null;options=null;
+ for(const p of [...relays.keys()])clearRelay(p);
  if(hadRoom)changed();
 }
 window.addEventListener('pagehide',shutdown);

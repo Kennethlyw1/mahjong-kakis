@@ -34,8 +34,11 @@ audio.onAudioState(drawSound);drawSound();
 document.addEventListener('pointerdown',()=>audio.unlock(),{once:true,capture:true});
 document.addEventListener('keydown',()=>audio.unlock(),{once:true,capture:true});
 function wind(g,i){return (i-g.dealer+4)%4;}
+function cameraElement(peer,cls=''){
+ return typeof camera.streamFor(peer)==='string'?'<img class="'+cls+'" data-relay="'+esc(peer)+'" alt="Live camera preview">':'<video class="'+cls+'" muted autoplay playsinline data-peer="'+esc(peer)+'"></video>';
+}
 function videoFace(peer,name){
- return '<button class="videoFace" data-action="watchcam" data-peer="'+esc(peer)+'" aria-label="Enlarge '+esc(name)+' camera"><video muted autoplay playsinline data-peer="'+esc(peer)+'"></video><i></i></button>';
+ return '<button class="videoFace" data-action="watchcam" data-peer="'+esc(peer)+'" aria-label="Enlarge '+esc(name)+' camera">'+cameraElement(peer)+'<i></i></button>';
 }
 function updateCamera(){
  const b=$('[data-action=camera]'),on=camera.ownCameraOn();
@@ -168,7 +171,7 @@ document.addEventListener('click',async e=>{
  else if(a==='camera')await camera.toggle();
  else if(a==='watchcam'){
   const peer=b.dataset.peer,p=game.seats.find(s=>s.peer===peer);
-  if(p&&camera.streamFor(peer)){show(p.name+' · Live camera','<video class="bigVideo" autoplay muted playsinline data-peer="'+esc(peer)+'"></video><p class="source">Video only</p>');camera.attach();}
+  if(p&&camera.streamFor(peer)){show(p.name+' · Live camera',cameraElement(peer,'bigVideo')+'<p class="source">Video only · '+(camera.relayOnly(peer)?'Live preview relay':'Direct camera')+'</p>');camera.attach();}
  }
  else if(a==='copy'){try{await navigator.clipboard.writeText(location.href);b.textContent='Copied!';}catch{$('#inviteurl').select();toast('Select and copy the table link');}}
  else if(a==='share'){try{await navigator.share({title:'Mahjong Kakis',text:'Come, take a seat!',url:location.href});}catch{}}
