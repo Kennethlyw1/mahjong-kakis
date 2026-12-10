@@ -79,6 +79,7 @@ async function join(page, link, nickname) {
 }
 async function discard(page) {
   await page.locator("#rack button:enabled").first().click();
+  await page.locator(".discardCheck").waitFor();
   const start = await page.evaluate(() => performance.now());
   await page.getByRole("button", { name: "Discard tile" }).click();
   return start;
@@ -205,7 +206,7 @@ try {
     await join(c, link, "Dan");
     await join(d, link, "Jin");
     const pages = [a, b, c, d];
-    await a.locator("#seatsCount").filter({ hasText: "4 / 4" }).waitFor();
+    await a.locator("#seatsCount").filter({ hasText: "4 players" }).waitFor();
     let mover;
     for (let i = 0; i < 24 && !mover; i++) {
       await passCalls(...pages);

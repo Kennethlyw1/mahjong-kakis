@@ -112,7 +112,10 @@ export function drawPeople(g, { streamFor, videoFace, attach }) {
     const wind = WINDS[(i - g.dealer + 4) % 4],
       face = expression(g, i);
     const effective =
-      bubble?.speakerSeat === i && s.bot && s.persona === bubble.speaker
+      face !== "win" &&
+      bubble?.speakerSeat === i &&
+      s.bot &&
+      s.persona === bubble.speaker
         ? "teasing"
         : face;
     const media = stream
@@ -171,6 +174,7 @@ export function drawPeople(g, { streamFor, videoFace, attach }) {
     if (show) {
       const html = bubbleHtml(bubble);
       el.style.setProperty("--tail", i % 2 ? "75%" : "25%");
+      el.style.setProperty("--phone-tail", i * 25 + 12.5 + "%");
       if (el.dataset.view !== html) {
         el.innerHTML = html;
         el.dataset.view = html;

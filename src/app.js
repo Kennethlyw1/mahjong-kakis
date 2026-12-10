@@ -175,6 +175,7 @@ updateCamera();
 function drawSeat(el, i) {
   const p = game.seats[i],
     seatWind = WINDS[wind(game, i)];
+  const thinking = p.bot && game.phase === "discard" && game.turn === i;
   const photo = p.bot
     ? '<img class="avatar" src="' +
       portrait(p, expression(game, i)) +
@@ -188,7 +189,7 @@ function drawSeat(el, i) {
     "</strong><em>" +
     seatWind +
     " · " +
-    (p.bot ? "Bot" : "Kaki") +
+    (thinking ? "Thinking…" : p.bot ? "Bot" : "Kaki") +
     '</em></div></div><div class="backs" aria-label="' +
     p.count +
     ' concealed tiles">' +
@@ -224,8 +225,12 @@ function render() {
     active = g.turn === my && g.phase === "discard",
     over = g.phase === "over";
   $("#channel").textContent = "Live table";
+  const humans = g.seats.filter((s) => !s.bot).length;
+  const bots = 4 - humans;
   $("#seatsCount").textContent =
-    g.seats.filter((s) => !s.bot).length + " / 4 seated";
+    humans +
+    (humans === 1 ? " player" : " players") +
+    (bots ? " · " + bots + (bots === 1 ? " bot" : " bots") : "");
   $("#handno").textContent = "HAND " + String(g.round).padStart(2, "0");
   drawSeat($("#opposite"), (my + 2) % 4);
   drawSeat($("#before"), (my + 3) % 4);
@@ -345,7 +350,11 @@ function render() {
         .join("") + button("pass", "Pass", "outline", busy);
   } else if (active) {
     message = chosen
-      ? "<b>" + esc(tileName(chosen.tile)) + "</b> · Tap again to discard."
+      ? '<span class="discardCheck"><span aria-hidden="true">' +
+        tile(chosen.tile, { mini: true }) +
+        "</span><span><small>Selected tile</small><b>" +
+        esc(tileName(chosen.tile)) +
+        "</b></span></span>"
       : "<b>Your turn.</b> Select a tile to discard.";
     moves =
       (g.canWin ? button("hu", "Hu!", "red", busy) : "") +
@@ -365,9 +374,12 @@ function render() {
           (g.seats[g.turn].bot
             ? 'Choosing a discard<span class="thinkingdots" aria-hidden="true"><i></i><i></i><i></i></span>'
             : "Waiting for a discard.");
-    moves = button("discard", icon("discard") + "Discard tile", "red", true);
+    moves = "";
   }
-  $("#instruct").innerHTML = message;
+  if ($("#instruct").dataset.view !== message) {
+    $("#instruct").innerHTML = message;
+    $("#instruct").dataset.view = message;
+  }
   if ($("#moves").dataset.view !== moves) {
     $("#moves").innerHTML = moves;
     $("#moves").dataset.view = moves;
