@@ -36,20 +36,26 @@ function deviceSpeech(r){
  u.onend=u.onerror=()=>{if(utterance===u){utterance=null;mix();update();}};mix();window.speechSynthesis.speak(u);return true;
 }
 const stamp=r=>tableId+':'+r.seq;
-let cached=null;
+let cached=null,latestPlay=true;const savedClips=new Map();
+function clipBytes(path){
+ if(!savedClips.has(path))savedClips.set(path,fetch(path).then(r=>{if(!r.ok)throw Error('Voice clip unavailable');return r.arrayBuffer();}).catch(e=>{savedClips.delete(path);throw e;}));
+ return savedClips.get(path);
+}
+export function preload(file){clipBytes(file).catch(()=>{});}
 async function say(r,force=false){
  if(!voiceOn||!unlocked()||!r||document.hidden)return;
  const key=stamp(r);if(!force&&(played===key||busyKey===key))return;
- if(!['ready','device'].includes(r.audio)&&!force)return;
+ if((!latestPlay&&!force)||(!['ready','asset','device'].includes(r.audio)&&!force))return;
  stopVoice();const token=generation;busyKey=key;
  try{
-  if(r.audio==='ready'){
+  if(r.audio==='ready'||r.audio==='asset'){
    if(cached?.key!==key){
-    const reply=await request({action:'voice',id:tableId,seq:r.seq});
-    const bin=Uint8Array.from(atob(reply.data),c=>c.charCodeAt(0));
-    const buffer=await context.decodeAudioData(bin.buffer);if(token!==generation)return;cached={key,buffer};
+    let bytes;
+    if(r.audio==='asset')bytes=(await clipBytes(r.file)).slice(0);
+    else{const reply=await request({action:'voice',id:tableId,seq:r.seq});bytes=Uint8Array.from(atob(reply.data),c=>c.charCodeAt(0)).buffer;}
+    const buffer=await context.decodeAudioData(bytes);if(token!==generation)return;cached={key,buffer};
    }
-   if(token!==generation||!voiceOn||document.hidden)return;
+   if(token!==generation||!voiceOn||document.hidden||(!latestPlay&&!force))return;
    const node=context.createBufferSource();voiceNode=node;node.buffer=cached.buffer;node.connect(voiceGain);
    node.onended=()=>{if(voiceNode===node){voiceNode=null;mix();update();}};mix();node.start();
   }else{if(!deviceSpeech(r))throw Error('Device voice unavailable');}
@@ -58,7 +64,8 @@ async function say(r,force=false){
  finally{if(token===generation){busyKey='';update();}}
 }
 function maybePlay(){if(current)say(current);}
-export function observeRoast(id,roast){
+export function observeRoast(id,roast,isLatest=true){
+ latestPlay=isLatest;
  tableId=id;
  if(firstState){firstState=false;if(roast)played=stamp(roast);}
  if(!roast)return;
@@ -67,7 +74,7 @@ export function observeRoast(id,roast){
 }
 export async function replay(){if(!current)return;if(!voiceOn)toggleVoice();await unlock();await say(current,true);}
 export const audioPlaying=()=>!!(voiceNode||utterance);
-export const canReplay=()=>!!current&&['ready','device'].includes(current.audio);
+export const canReplay=()=>!!current&&['ready','asset','device'].includes(current.audio);
 export function clack(){
  if(!unlocked()||!voiceOn)return;
  for(let i=0;i<2;i++){const o=context.createOscillator(),v=context.createGain(),t=context.currentTime+i*.035;o.type='triangle';o.frequency.setValueAtTime(820-i*150,t);o.frequency.exponentialRampToValueAtTime(190,t+.05);v.gain.setValueAtTime(.11,t);v.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(v).connect(context.destination);o.start(t);o.stop(t+.07);}

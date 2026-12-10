@@ -52,3 +52,25 @@ test('stale or simultaneous duplicate discards save one move, outsiders see no h
  const body={id:g.id,action:'discard',revision:g.revision,tile:g.hand[0]};
  const both=await Promise.all([handle(db,'alice',body),handle(db,'alice',body)]);assert.deepEqual(both.map(([status])=>status).sort(),[200,409]);assert.equal(rows.get(g.id).state.river.length,1);
 });
+
+test('three, two and one bots rotate only among occupied bot seats and never roast themselves',async()=>{
+ const {commentator}=await import('../supabase/functions/_shared/roster.js');
+ for(let humanCount=1;humanCount<=3;humanCount++){
+  const g=newTable('a','Host',0);for(let i=1;i<humanCount;i++)join(g,'actor'+i,'Player '+i,0);
+  const seen=new Set();
+  for(let i=0;i<4-humanCount;i++){
+   const voice=commentator(g,0);assert.equal(voice.role,'bot');assert.equal(g.seats[voice.speakerSeat].actor,null);seen.add(voice.speakerSeat);g.lastSpeakerSeat=voice.speakerSeat;
+  }
+  assert.equal(seen.size,4-humanCount);for(const seat of seen){const c=commentator(g,seat);if(c)assert.notEqual(c.speakerSeat,seat);}
+ }
+});
+test('four human players always have a single independent commentator',async()=>{
+ const {commentator}=await import('../supabase/functions/_shared/roster.js');
+ const g=newTable('a','Host',0);for(let i=1;i<4;i++)join(g,'actor'+i,'Player '+i,0);
+ for(let i=0;i<4;i++)assert.deepEqual(commentator(g,i),{speaker:'auntie',role:'commentator',speakerSeat:null});
+});
+test('a bot considers its hand before it discards',()=>{
+ const g=newTable('a','Host',0);g.seats[0].actor=null;const due=g.due;
+ assert.ok(due>=2100&&due<=5050);tick(g,due-1);assert.equal(g.river.length,0);
+ tick(g,due);assert.ok(g.river.length===1||g.outcome);
+});

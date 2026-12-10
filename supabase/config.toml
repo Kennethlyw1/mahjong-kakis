@@ -385,3 +385,6 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 
 [functions.table]
 verify_jwt = false
+
+[functions.prepare-banter]
+verify_jwt = false

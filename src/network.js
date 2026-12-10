@@ -23,3 +23,8 @@ export function subscribe(id,refresh,onStatus){
  const channel=client.channel('table-'+id).on('postgres_changes',{event:'*',schema:'public',table:'mahjong_updates',filter:'id=eq.'+id},refresh).subscribe(s=>{onStatus(s==='SUBSCRIBED');if(s==='SUBSCRIBED')refresh();});
  return ()=>client.removeChannel(channel);
 }
+export function videoChannel(room,peer,onMessage,onStatus){
+ const channel=client.channel('mkcam:'+room+':'+peer,{config:{private:true,broadcast:{self:false,ack:true}}});
+ channel.on('broadcast',{event:'camera'},({payload})=>onMessage(payload)).subscribe(onStatus);
+ return {send:payload=>channel.send({type:'broadcast',event:'camera',payload}),close:()=>client.removeChannel(channel)};
+}

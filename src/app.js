@@ -1,11 +1,13 @@
 import {connect,request,subscribe} from './network.js';
 import * as audio from './audio.js';
+import * as camera from './camera.js';
+import {category} from '../supabase/functions/_shared/pack.js';
 import {speakers} from '../supabase/functions/_shared/voices.js';
 import {WINDS,WIND_CHARS,tileName} from '../supabase/functions/_shared/tiles.js';
 import {tile} from './tiles-ui.js';
 const $=s=>document.querySelector(s);
 const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const paths={music:'<path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2zM16 6a3 3 0 0 1 0 6m2 2a5 5 0 0 1 4 5"/>',book:'<path d="M3 4q6-2 9 1 3-3 9-1v14q-6-2-9 1-3-3-9-1zM12 5v14"/>',sound:'<path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',mute:'<path d="M3 9h4l6-5v16l-6-5H3zM17 9l5 6m0-6-5 6"/>',discard:'<rect x="5" y="4" width="11" height="15" rx="2"/><path d="m10 10 11 0m-3-3 3 3-3 3"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 7V3H3v14h4"/>'};
+const paths={video:'<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4z"/>',music:'<path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2zM16 6a3 3 0 0 1 0 6m2 2a5 5 0 0 1 4 5"/>',book:'<path d="M3 4q6-2 9 1 3-3 9-1v14q-6-2-9 1-3-3-9-1zM12 5v14"/>',sound:'<path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',mute:'<path d="M3 9h4l6-5v16l-6-5H3zM17 9l5 6m0-6-5 6"/>',discard:'<rect x="5" y="4" width="11" height="15" rx="2"/><path d="m10 10 11 0m-3-3 3 3-3 3"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 7V3H3v14h4"/>'};
 const icon=name=>'<svg class="ico" focusable="false" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 document.querySelectorAll('[data-ico]').forEach(n=>n.innerHTML=icon(n.dataset.ico));
 const button=(a,l,cls='outline',disabled=false)=>'<button type="button" class="'+cls+'" data-action="'+a+'" '+(disabled?'disabled':'')+'>'+l+'</button>';
@@ -14,7 +16,7 @@ let game=null,chosen=null,busy=false,syncing=false,syncAgain=false,unsub=null,in
 let realtimeReady=false,nextSync=0;
 const avatars=['bot-uncle','bot-auntie','bot-uncle','bot-jas'];
 const readId=()=>new URL(location.href).searchParams.get('table');
-let id=readId();
+let id=readId(),primeTimer,primedTurn=null;
 function toast(msg){$('#toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',3000);}
 function show(title,html,canClose=true){
  $('#dialogtitle').textContent=title;$('#dialogbody').innerHTML=html;modal.setAttribute('aria-labelledby','dialogtitle');
@@ -32,11 +34,24 @@ audio.onAudioState(drawSound);drawSound();
 document.addEventListener('pointerdown',()=>audio.unlock(),{once:true,capture:true});
 document.addEventListener('keydown',()=>audio.unlock(),{once:true,capture:true});
 function wind(g,i){return (i-g.dealer+4)%4;}
+function videoFace(peer,name){
+ return '<button class="videoFace" data-action="watchcam" data-peer="'+esc(peer)+'" aria-label="Enlarge '+esc(name)+' camera"><video muted autoplay playsinline data-peer="'+esc(peer)+'"></video><i></i></button>';
+}
+function updateCamera(){
+ const b=$('[data-action=camera]'),on=camera.ownCameraOn();
+ b.innerHTML=icon('video')+'<span>'+(camera.isOpening()?'Opening…':on?'Camera on':'Camera off')+'</span>';b.setAttribute('aria-pressed',String(on));b.ariaLabel=on?'Turn camera off':'Turn camera on';b.disabled=camera.isOpening()||!game?.joined;
+ if(game?.joined){for(const [sel,offset] of [['#opposite',2],['#before',3],['#after',1]])drawSeat($(sel),(game.seat+offset)%4);
+ const me=game.seats[game.seat],preview=on&&me.peer?videoFace(me.peer,'your'):'';
+ const el=$('#ownvideo');if(el.dataset.view!==preview){el.innerHTML=preview;el.dataset.view=preview;}}
+ camera.attach();
+}
+camera.onCameraState(updateCamera,toast);updateCamera();
 function drawSeat(el,i){
  const p=game.seats[i],seatWind=WINDS[wind(game,i)];
- const photo=p.bot?'<img class="avatar" src="/'+avatars[i]+'.webp" alt="">':'<span class="humavatar">'+esc(p.name[0])+'</span>';
+ const avatar=p.persona==='uncle'?'bot-uncle':p.persona==='jia'?'bot-jas':p.persona==='auntie'?'bot-auntie':avatars[i];
+ const photo=p.peer&&camera.streamFor(p.peer)?videoFace(p.peer,p.name):p.bot?'<img class="avatar" src="/'+avatar+'.webp" alt="">':'<span class="humavatar">'+esc(p.name[0])+'</span>';
  const html='<div class="seatinfo">'+photo+'<div><strong>'+esc(p.name)+'</strong><em>'+seatWind.toUpperCase()+' · '+(p.bot?'BOT':'KAKI')+'</em></div></div><div class="backs" aria-label="'+p.count+' concealed tiles">'+'<i></i>'.repeat(p.count)+'</div>'+melds(p.melds);
- if(el.innerHTML!==html)el.innerHTML=html;
+ if(el.dataset.view!==html){el.innerHTML=html;el.dataset.view=html;}
  el.classList.toggle('playing',game.phase==='discard'&&game.turn===i);
 }
 function melds(items){
@@ -72,17 +87,17 @@ function render(){
   moves=(g.canWin?button('hu','Hu!','red',busy):'')+button('discard',icon('discard')+'Discard tile','red',chosen===null||busy);
  }else{message=g.phase==='claim'?'<b>Checking claims…</b>':'<b>'+esc(g.seats[g.turn].name)+'’s turn.</b> '+(g.seats[g.turn].bot?'Thinking…':'Waiting for a discard.');moves=button('discard',icon('discard')+'Discard tile','red',true);}
  $('#instruct').innerHTML=message;$('#moves').innerHTML=moves;
- audio.observeRoast(id,g.lastRoast?{...g.lastRoast,audio:g.lastRoast.audio||'device'}:null);
+ audio.observeRoast(id,g.lastRoast?{...g.lastRoast,audio:g.lastRoast.audio||'device'}:null,!g.lastRoast?.play||(g.lastRoast.play===g.river.length&&g.lastRoast.round===g.round));
  if(g.lastRoast){const r=g.lastRoast,el=$('#roast'),speaker=speakers[r.speaker]||speakers.auntie;
  const image=$('.portrait img');if(image.dataset.person!==speaker.art){image.src='/'+speaker.art+'.webp';image.alt=speaker.name+' watching the table';image.dataset.person=speaker.art;}
  $('.banter h2').textContent=speaker.title;if(el.textContent!==r.text){el.textContent=r.text;el.classList.remove('fresh');void el.offsetWidth;el.classList.add('fresh');}
- $('#roastsource').textContent=speaker.name+' · '+(r.source==='ai'?'AI roast':'House line')+(r.audio==='recording'?' · Voicing…':'');drawSound();}
+ $('#roastsource').textContent=(r.role==='commentator'?'Table commentator':speaker.name)+' · '+(r.source==='ai'?'AI roast':'House line')+' on '+tileName(r.tile);drawSound();}
 }
 function apply(next){
  if(!next.joined){game=next;joinForm();return;}
  if(game?.joined&&next.id===game.id&&next.revision<game.revision)return;
  if(game?.joined&&next.id===game.id&&next.revision===game.revision){$('#channel').textContent='Live table';return;}
- game=next;id=next.id;if(game.phase==='claim'||game.seats[game.turn].bot)nextSync=Math.min(nextSync,Date.now()+1100);render();
+ game=next;id=next.id;camera.syncSeats(game);updateCamera();if(game.phase==='claim'||game.seats[game.turn].bot)nextSync=Math.min(nextSync,Date.now()+1100);render();
 }
 async function sync(){
  if(paused||document.hidden||!id||!game?.joined)return;
@@ -104,7 +119,7 @@ async function play(action,payload={}){
  if(busy||!game?.joined)return;busy=true;render();
  try{
   const next=await request({id,action,revision:game.revision,turnKey:game.turnKey,...payload});
-  if(action==='leave'){paused=true;unsub?.();clearInterval(interval);location.assign('/');return;}
+  if(action==='leave'){paused=true;camera.shutdown();unsub?.();clearInterval(interval);location.assign('/');return;}
   if(action==='discard'||action==='hu'||action==='claim')audio.clack();
   chosen=null;apply(next);
  }catch(e){if(e.state)apply(e.state);toast(e.message);}finally{busy=false;render();if(syncAgain)sync();}
@@ -128,7 +143,7 @@ function invite(){
  show('Invite your kakis','<p>'+n+' of 4 seats taken. A friend can replace a bot and play straight away.</p><label for="inviteurl">Table link</label><input id="inviteurl" type="text" readonly value="'+esc(location.href)+'"><div class="buttonrow">'+button('copy',icon('copy')+'Copy link','red')+(navigator.share?button('share','Share…'):'')+'</div>');
 }
 function rules(){
- show('How to play','<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then <b>Discard tile</b>.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Three virtual kakis take turns delivering AI-generated voice banter. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>'+button('close','Got it','red'));
+ show('How to play','<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then <b>Discard tile</b>.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots at the table take turns roasting other players. At a four-human table, Auntie May is the commentator. Turn on Camera to share live video with this table. Tap a camera portrait to enlarge it. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>'+button('close','Got it','red'));
 }
 function settings(){
  if(!game?.joined)return;
@@ -137,13 +152,24 @@ function settings(){
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
- if(b.dataset.tile!=null){chosen={index:Number(b.dataset.index),tile:Number(b.dataset.tile)};render();return;}
+ if(b.dataset.tile!=null){
+  chosen={index:Number(b.dataset.index),tile:Number(b.dataset.tile)};render();clearTimeout(primeTimer);
+  const t=chosen.tile,turn=game.turnKey,kind=game.river.some(d=>d.tile===t)?'repeat':t>=27?'honor':'number';
+  for(const role of ['auntie','uncle','jia'])audio.preload('/voices/'+role+'-'+category(t,kind)+'.mp3');
+  if(primedTurn!==turn)primeTimer=setTimeout(()=>{primedTurn=turn;request({id,action:'prime',tile:t}).catch(()=>{});},220);
+  return;
+ }
  const a=b.dataset.action;
  if(a==='rules')rules();else if(a==='settings')settings();else if(a==='invite')invite();
  else if(a==='close')modal.close();else if(a==='retry'){modal.close();init();}else if(a==='new')location.assign('/');
  else if(a==='sound')audio.toggleVoice();
  else if(a==='music')audio.toggleMusic();
  else if(a==='replay')await audio.replay();
+ else if(a==='camera')await camera.toggle();
+ else if(a==='watchcam'){
+  const peer=b.dataset.peer,p=game.seats.find(s=>s.peer===peer);
+  if(p&&camera.streamFor(peer)){show(p.name+' · Live camera','<video class="bigVideo" autoplay muted playsinline data-peer="'+esc(peer)+'"></video><p class="source">Video only</p>');camera.attach();}
+ }
  else if(a==='copy'){try{await navigator.clipboard.writeText(location.href);b.textContent='Copied!';}catch{$('#inviteurl').select();toast('Select and copy the table link');}}
  else if(a==='share'){try{await navigator.share({title:'Mahjong Kakis',text:'Come, take a seat!',url:location.href});}catch{}}
  else if(a==='discard'&&chosen)await play('discard',{tile:chosen.tile});

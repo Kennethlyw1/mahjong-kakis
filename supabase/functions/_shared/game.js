@@ -1,6 +1,11 @@
-import {winning,choices,botDiscard,BOT_NAMES,tileName} from './tiles.js';
-import {speakerFor} from './voices.js';
-const BOT_DELAY=1050,CLAIM_MS=18000,ABSENT_MS=95000;
+import {winning,choices,botDiscard,value,BOT_NAMES,tileName} from './tiles.js';
+import {commentator,vacancy,botPersona} from './roster.js';
+const CLAIM_MS=18000,ABSENT_MS=95000;
+function thinkTime(hand){
+ const scores=[...new Set(hand)].map(t=>value(hand,t)).sort((a,b)=>a-b);
+ const close=scores.filter(s=>s-scores[0]<=1.5).length;
+ return 2100+Math.min(1900,close*320)+random(950);
+}
 function random(n){return Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*n);}
 function shuffled(){
  const tiles=Array.from({length:136},(_,i)=>i%34);
@@ -8,7 +13,7 @@ function shuffled(){
  return tiles;
 }
 export function newTable(actor,name='You',now=Date.now()){
- const g={seats:Array.from({length:4},(_,i)=>({actor:i===0?actor:null,name:i===0?name:BOT_NAMES[i],seen:now})),round:0,dealer:3,history:[],lastRoast:null,roastSeq:0};
+ const g={seats:Array.from({length:4},(_,i)=>({actor:i===0?actor:null,peer:i===0?crypto.randomUUID():null,name:i===0?name:BOT_NAMES[i],seen:now})),round:0,dealer:3,history:[],lastRoast:null,roastSeq:0};
  deal(g,now);return g;
 }
 function log(g,text){g.history.push(text);g.history=g.history.slice(-24);}
@@ -19,7 +24,7 @@ export function deal(g,now){
 }
 function draw(g,seat,now){
  if(!g.wall.length){g.outcome={draw:true};g.phase='over';log(g,'The wall is empty. Hand drawn.');return;}
- g.turn=seat;g.drawn=g.wall.pop();g.seats[seat].hand.push(g.drawn);g.phase='discard';g.due=now+BOT_DELAY;
+ g.turn=seat;g.drawn=g.wall.pop();g.seats[seat].hand.push(g.drawn);g.phase='discard';g.due=now+thinkTime(g.seats[g.turn].hand);
 }
 function win(g,seat,tile,selfDraw){
  g.outcome={seat,tile,selfDraw};g.phase='over';g.pending=null;
@@ -30,16 +35,19 @@ const houseLines={
  jia:['You discard like the last MRT leaving already, sia.','That tile got evicted before it even unpacked, leh.','Wah, express delivery! Other people say thank you already.'],
  auntie:['Aiyo, tile just sat down, you send it downstairs already!','Wah, so generous today! Got housewarming gift also or not?','You play so fast, auntie haven’t even stirred her kopi.']
 };
-function remark(g,tile,seat){
- g.roastSeq++;
- const speaker=speakerFor(g.roastSeq),lines=houseLines[speaker];
+function remark(g,tile,seat,now){
+ const voice=commentator(g,seat);if(!voice)return;
+ // Human moves get the floor. Bot-on-bot banter leaves room to hear the last line.
+ if(!g.seats[seat].actor && now-(g.lastRemarkAt||0)<18000)return;
+ g.lastSpeakerSeat=voice.speakerSeat;g.lastRemarkAt=now;g.roastSeq++;
+ const {speaker}=voice,lines=houseLines[speaker];
  // Commentary uses only public information from the discard pile.
  const repeated=g.river.some(r=>r.tile===tile);
- g.lastRoast={seq:g.roastSeq,speaker,text:lines[(g.roastSeq+tile)%lines.length],source:'house',audio:'pending',name:g.seats[seat].name,tile,kind:repeated?'repeat':tile>=27?'honor':'number'};
+ g.lastRoast={seq:g.roastSeq,round:g.round,play:g.river.length+1,...voice,text:lines[(g.roastSeq+tile)%lines.length],source:'house',audio:'pending',name:g.seats[seat].name,tile,kind:repeated?'repeat':tile>=27?'honor':'number'};
 }
 function discard(g,seat,tile,now){
  const s=g.seats[seat],idx=s.hand.indexOf(tile);if(idx<0)throw Error('That tile is no longer in your hand.');
- if(s.actor)remark(g,tile,seat);
+ remark(g,tile,seat,now);
  s.hand.splice(idx,1);g.drawn=null;
  const record={tile,seat,claimed:false};g.river.push(record);g.lastPlay={...record,turn:g.river.length};
  log(g,s.name+' discarded '+tileName(tile)+'.');
@@ -66,11 +74,11 @@ function resolveClaims(g,now){
  if(a.kind==='hu'){s.hand.push(p.tile);win(g,winner,p.tile,false);return;}
  for(const t of a.tiles)s.hand.splice(s.hand.indexOf(t),1);
  s.melds.push({kind:a.kind,tiles:[...a.tiles,p.tile].sort((x,y)=>x-y)});
- g.turn=winner;g.phase='discard';g.due=now+BOT_DELAY;g.drawn=null;log(g,s.name+' called '+a.kind+' on '+tileName(p.tile)+'.');
+ g.turn=winner;g.phase='discard';g.due=now+thinkTime(g.seats[g.turn].hand);g.drawn=null;log(g,s.name+' called '+a.kind+' on '+tileName(p.tile)+'.');
 }
 export function tick(g,now=Date.now()){
  let changed=false;
- g.seats.forEach((s,i)=>{if(s.actor&&now-s.seen>ABSENT_MS){s.actor=null;s.name=BOT_NAMES[i];log(g,s.name+' filled an empty seat.');changed=true;}});
+ g.seats.forEach((s,i)=>{if(s.actor&&now-s.seen>ABSENT_MS){vacancy(g,i);log(g,s.name+' filled an empty seat.');changed=true;}});
  if(g.phase==='over')return changed;
  if(g.phase==='claim'){
   const p=g.pending;
@@ -87,11 +95,11 @@ export function join(g,actor,name,now){
  if(seatFor(g,actor)>=0)return;
  const i=g.seats.findIndex(s=>!s.actor);if(i<0)throw Error('All four seats are taken.');
  if(g.seats.some(s=>s.actor&&s.name.toLowerCase()===name.toLowerCase()))throw Error('That nickname is taken.');
- Object.assign(g.seats[i],{actor,name,seen:now});log(g,name+' took a seat.');
+ Object.assign(g.seats[i],{actor,name,peer:crypto.randomUUID(),seen:now});log(g,name+' took a seat.');
 }
 export function move(g,i,action,payload,now=Date.now()){
  if(i<0)throw Error('Join the table first.');
- if(action==='leave'){g.seats[i].actor=null;g.seats[i].name=BOT_NAMES[i];g.due=now+BOT_DELAY;return;}
+ if(action==='leave'){vacancy(g,i);g.due=now+thinkTime(g.seats[g.turn].hand);return;}
  if(action==='rename'){
   if(g.seats.some((s,j)=>j!==i&&s.actor&&s.name.toLowerCase()===payload.name.toLowerCase()))throw Error('That nickname is taken.');
   g.seats[i].name=payload.name;return;
@@ -110,7 +118,7 @@ export function move(g,i,action,payload,now=Date.now()){
 export function turnKey(g){return [g.round,g.phase,g.turn,g.wall.length,g.river.length].join('-');}
 export function visible(g,i){
  const me=g.seats[i];if(!me)return {joined:false,full:g.seats.every(s=>s.actor)};
- const seats=g.seats.map((s,j)=>({name:s.name,bot:!s.actor,count:s.hand.length,melds:s.melds,winningHand:g.outcome?.seat===j?s.hand:null}));
+ const seats=g.seats.map((s,j)=>({name:s.name,bot:!s.actor,peer:s.actor?s.peer:null,persona:s.actor?null:botPersona(s,j),count:s.hand.length,melds:s.melds,winningHand:g.outcome?.seat===j?s.hand:null}));
  return {joined:true,turnKey:turnKey(g),seat:i,round:g.round,dealer:g.dealer,turn:g.turn,phase:g.phase,wall:g.wall.length,seats,hand:[...me.hand].sort((a,b)=>a-b),drawn:g.turn===i?g.drawn:null,river:g.river,lastPlay:g.lastPlay,
  claims:g.pending&&!g.pending.answers[i]?g.pending.offers[i]:[],claimUntil:g.pending?.until??null,
  canWin:g.phase==='discard'&&g.turn===i&&winning(me.hand,me.melds.length),outcome:g.outcome,history:g.history,lastRoast:g.lastRoast};
