@@ -2604,9 +2604,84 @@ input[type="text"] {
   }
 }
 
-.rulesShort { display: none; }
+.rulesShort {
+  display: none;
+}
 @media (max-width: 360px) {
-  .rulesFull { display: none; }
-  .rulesShort { display: inline; }
-  .nav { gap: 4px; }
+  .rulesFull {
+    display: none;
+  }
+  .rulesShort {
+    display: inline;
+  }
+  .nav {
+    gap: 4px;
+  }
+}
+
+.controls.claiming {
+  display: block;
+}
+.claiming #moves {
+  display: grid;
+  justify-content: stretch;
+  gap: 10px;
+  margin-top: 7px;
+}
+.claimGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.claimCard {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 5px 9px 6px;
+  border: 1px solid #b4a37f;
+  border-radius: 7px;
+  background: #fff9ea;
+}
+.claimCard strong {
+  font: 700 14px/1.1 var(--serif);
+  color: var(--green);
+}
+.claimCard[aria-pressed="true"] {
+  outline: 2px solid #31573f;
+  outline-offset: -2px;
+  background: #e8efdc;
+}
+.claimCard:focus-visible {
+  outline: 3px solid #a66914;
+  outline-offset: 1px;
+}
+.claimFaces {
+  display: flex;
+  gap: 3px;
+}
+.claimPiece {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  min-height: 53px;
+  gap: 4px;
+}
+.claimPiece .tile {
+  display: grid;
+  place-content: stretch;
+  width: 29px;
+  height: 37px;
+}
+.claimPiece small {
+  font: 700 10px/1 var(--sans);
+  color: #784417;
+}
+.claimPiece:has(small) .tile {
+  outline: 2px solid #ac782d;
+  outline-offset: -1px;
+}
+.claimActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

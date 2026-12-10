@@ -15,6 +15,7 @@ import {
   tileName,
 } from "../supabase/functions/_shared/tiles.js";
 import { tile } from "./tiles-ui.js";
+import { claimCard } from "./claim-preview.js";
 const $ = (s) => document.querySelector(s);
 const esc = (text) =>
   String(text ?? "").replace(
@@ -333,21 +334,37 @@ function render() {
       " from " +
       esc(g.seats[g.lastPlay.seat].name) +
       ".";
+    const hasMeld = g.claims.some((c) => c.kind !== "hu");
+    const cards = g.claims
+      .map((c, i) =>
+        c.kind === "hu"
+          ? ""
+          : claimCard(c, i, g.lastPlay.tile, selectedClaim === i, busy),
+      )
+      .join("");
+    const hu = g.claims.findIndex((c) => c.kind === "hu");
+    const selected = g.claims[selectedClaim];
+    if (hasMeld) message += " Choose a set to call.";
     moves =
-      g.claims
-        .map((c, i) =>
-          button(
-            "claim-" + i,
-            c.kind === "hu"
-              ? "Hu!"
-              : c.kind === "pong"
-                ? "Pong"
-                : "Chow " + c.tiles.map((t) => (t % 9) + 1).join("·"),
+      (hasMeld
+        ? '<div class="claimGrid" role="group" aria-label="Available sets">' +
+          cards +
+          "</div>"
+        : "") +
+      '<div class="claimActions">' +
+      button("pass", "Pass", "outline", busy) +
+      (hu >= 0 ? button("claim-hu", "Hu!", "red", busy) : "") +
+      (hasMeld
+        ? button(
+            "confirm-claim",
+            selected
+              ? "Confirm " + (selected.kind === "pong" ? "Pong" : "Chow")
+              : "Confirm set",
             "red",
-            busy,
-          ),
-        )
-        .join("") + button("pass", "Pass", "outline", busy);
+            busy || !selected,
+          )
+        : "") +
+      "</div>";
   } else if (active) {
     message = chosen
       ? '<span class="discardCheck"><span aria-hidden="true">' +
@@ -380,9 +397,17 @@ function render() {
     $("#instruct").innerHTML = message;
     $("#instruct").dataset.view = message;
   }
+  $(".controls").classList.toggle("claiming", g.claims.length > 0);
   if ($("#moves").dataset.view !== moves) {
+    const focusedAction =
+      $("#moves").contains(document.activeElement) &&
+      document.activeElement.dataset.action;
     $("#moves").innerHTML = moves;
     $("#moves").dataset.view = moves;
+    if (focusedAction)
+      [...$("#moves").querySelectorAll("button")]
+        .find((b) => b.dataset.action === focusedAction)
+        ?.focus({ preventScroll: true });
   }
   const clock = $("#claimclock");
   clock.hidden = !g.claims.length;
@@ -418,6 +443,12 @@ function apply(next) {
     $("#channel").textContent = "Live table";
     return;
   }
+  if (
+    game?.turnKey !== next.turnKey ||
+    game?.id !== next.id ||
+    !next.claims.length
+  )
+    selectedClaim = null;
   game = next;
   id = next.id;
   camera.syncSeats(game);
@@ -584,7 +615,7 @@ function invite() {
 function rules() {
   show(
     "How to play",
-    '<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then tap it again or choose <b>Discard tile</b>. Tap the discard pile to inspect all four rivers.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots at the table take turns roasting other players. At a four-human table, Auntie May is the commentator. Turn on Camera in the player panel to share live video. Tap a camera to enlarge it. Roasts appear as speech bubbles from the speaker. Bot faces change as they think, tease, or win. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>' +
+    '<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then tap it again or choose <b>Discard tile</b>. Tap the discard pile to inspect all four rivers.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. Each set shows your two tiles and the marked discard. Choose a set, then confirm it within 18 seconds.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots at the table take turns roasting other players. At a four-human table, Auntie May is the commentator. Turn on Camera in the player panel to share live video. Tap a camera to enlarge it. Roasts appear as speech bubbles from the speaker. Bot faces change as they think, tease, or win. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>' +
       button("close", "Got it", "red"),
   );
 }
@@ -702,9 +733,24 @@ document.addEventListener("click", async (e) => {
   } else if (a === "discard" && chosen)
     await play("discard", { tile: chosen.tile });
   else if (a === "deal" || a === "hu") await play(a);
-  else if (a === "pass" || a?.startsWith("claim-"))
-    await play("claim", { choice: a === "pass" ? -1 : Number(a.slice(6)) });
-  else if (a === "history")
+  else if (a?.startsWith("preview-")) {
+    const i = Number(a.slice(8));
+    if (game.claims[i] && game.claims[i].kind !== "hu") {
+      selectedClaim = i;
+      render();
+    }
+  } else if (a === "pass" || a === "confirm-claim" || a === "claim-hu") {
+    const choice =
+      a === "claim-hu"
+        ? game.claims.findIndex((c) => c.kind === "hu")
+        : selectedClaim;
+    if (Date.now() >= game.claimUntil) {
+      await sync();
+      return;
+    }
+    if (a === "pass" || game.claims[choice])
+      await play("claim", { choice: a === "pass" ? -1 : choice });
+  } else if (a === "history")
     show(
       "Table log",
       '<ol class="log">' +
