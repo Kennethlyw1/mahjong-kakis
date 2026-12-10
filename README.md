@@ -57,3 +57,5 @@ The browser suite defaults to the deployed HTTPS game. Set `APP_URL` to test ano
 6. For video on restrictive networks, configure a Cloudflare Realtime TURN key with `TURN_KEY_ID` and `TURN_API_TOKEN` in Edge Function secrets. The server supplies short-lived ICE credentials only to seated players. Direct connections use STUN when TURN is unavailable. The private preview relay also works when a network blocks direct media.
 
 The optional `prepare-banter` function is a maintainer tool for generating the bundled audio pack. It requires a separately configured `BANTER_BUILD_KEY`. The game uses the `table` function at runtime.
+
+The player panel sits to the right of the desktop table and below the tiles on phones. Turn on your camera to replace your seat portrait with live video. A roast appears in a speech bubble beside the speaking bot. Each bot has thinking, teasing and winning portraits. At a four-human table, Auntie May speaks from her own commentator badge.

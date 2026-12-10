@@ -4,16 +4,18 @@
 <section class="club"><div class="clubinner"><div class="clubtitle"><h1>The kakis’ table</h1><span class="chop" aria-hidden="true">東</span></div><p>Play mahjong with friends. Get roasted in Singlish.</p></div></section>
 <main class="wrap layout">
 <section class="maincol" aria-label="Mahjong table">
-<div class="meta"><span class="live"><i></i><b id="channel">Table open</b></span><span class="metalabel" id="handno">HAND 01</span><span id="seatsCount" title="Human players at the table">1 / 4</span><button class="cameraBtn" data-action="camera" aria-pressed="false"><span>Camera off</span></button><button class="iconbtn" data-action="music" aria-label="Mute table music" title="Mute table music"></button><button class="iconbtn" data-action="sound" aria-label="Turn sound on" title="Turn sound on"><span data-ico="mute"></span></button></div>
+<div class="meta"><span class="live"><i></i><b id="channel">Table open</b></span><span class="metalabel" id="handno">HAND 01</span><span id="seatsCount" title="Human players at the table">1 / 4</span><button class="iconbtn" data-action="music" aria-label="Mute table music" title="Mute table music"></button><button class="iconbtn" data-action="sound" aria-label="Turn sound on" title="Turn sound on"><span data-ico="mute"></span></button></div>
 <div class="wood"><div class="felt"><div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div>
 <div class="seat top" id="opposite"></div><div class="seat left" id="before"></div><div class="seat right" id="after"></div>
 <div class="center"><div class="compass"><span>北</span><span>西</span><b>東</b><span>東</span><span>南</span></div><span id="wall">Setting the wall…</span></div>
 <button type="button" data-action="river" id="pool" aria-label="View all discards" hidden></button><div id="spotlight" hidden></div>
-<div id="handzone"><div class="ownlabel"><span id="ownvideo"></span><span class="windpill" id="mywind">E</span><b id="ownname">Your hand</b><span id="turntag">Dealing…</span></div><div class="rack" id="rack" role="group" aria-label="Your tiles"></div><div id="mymelds"></div></div>
+<div id="handzone"><div class="ownlabel"><span class="windpill" id="mywind">E</span><b id="ownname">Your hand</b><span id="turntag">Dealing…</span></div><div class="rack" id="rack" role="group" aria-label="Your tiles"></div><div id="mymelds"></div></div>
 </div></div>
 <div class="controls"><div class="instruction" id="instruct" aria-live="polite">Dealing the tiles…</div><div id="moves"><button class="red" disabled>Discard tile</button></div><div id="claimclock" hidden><i></i></div></div>
 </section>
-<aside class="banter"><div class="banter-inner"><div class="cardeyebrow"><span class="star">✦</span><span>TABLE COMMENTARY</span><span class="star">✦</span></div><h2>Auntie Says</h2><div class="portrait"><img src="/auntie.webp" alt="Auntie May gives the table a knowing look over her glasses"></div><div class="quotation"><span aria-hidden="true">“</span><blockquote id="roast">Come, sit! Play one tile first. Auntie got plenty to say.</blockquote></div><div class="source" id="roastsource">Auntie May · House line</div><button class="replay" data-action="replay" disabled>Replay roast</button><div class="ornament" aria-hidden="true"><i></i>❖<i></i></div></div></aside>
+<aside class="peopleRail" aria-label="Players and live cameras"><div class="railTop"><h2>At the table</h2><button class="cameraBtn" data-action="camera" aria-pressed="false"><span>Camera off</span></button></div>
+<div class="railGrid" id="railGrid"></div>
+<div class="railBottom"><button class="replay" data-action="replay" disabled>Replay roast</button></div></aside>
 </main>
 <footer class="wrap"><span class="footbrand">Mahjong Kakis</span><button data-action="history">Table log</button><button data-action="settings">Table settings</button></footer>
 <dialog id="dialog"><div class="dialoghead"><h2 id="dialogtitle"></h2><button data-action="close" aria-label="Close dialog" class="iconbtn">×</button></div><div id="dialogbody"></div></dialog><div id="toast" role="status"></div>

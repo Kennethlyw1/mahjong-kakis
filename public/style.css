@@ -2197,3 +2197,343 @@ input[type="text"] {
     transform: translate(-50%, -50%);
   }
 }
+.layout {
+  grid-template-columns: minmax(0, 2.55fr) minmax(265px, 1fr);
+}
+.meta [data-action="music"] {
+  margin-left: auto;
+}
+.peopleRail {
+  min-width: 0;
+  align-self: start;
+  background: #f8f0db url("/grain.png");
+  border: 1px solid #bdae8f;
+  border-radius: 9px;
+  padding: 15px 14px 9px;
+  box-shadow: 0 3px 0 #cabc9d66;
+}
+.railTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 13px;
+}
+.railTop h2 {
+  margin: 0;
+  color: #284633;
+  font: 900 clamp(23px, 2.1vw, 32px) / 1 var(--serif);
+  letter-spacing: -0.06em;
+}
+.railTop .cameraBtn {
+  margin: 0;
+  white-space: nowrap;
+}
+.railGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 12px;
+}
+.railSeat {
+  position: relative;
+  background: #fcf7e7;
+  border: 1px solid #c5b594;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 2px 1px #b8a88244;
+}
+.railSeat.takingTurn {
+  border-color: #a48850;
+  box-shadow: 0 0 0 1px #b89c60;
+}
+.railSeat.talking {
+  border-color: #aa8d50;
+  box-shadow: 0 0 0 1px #ad8c45;
+}
+.railMedia {
+  aspect-ratio: 1.45;
+  background: #e9dbba;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: stretch;
+}
+.railPortrait,
+.railMedia .videoFace,
+.railMedia .videoFace video,
+.railMedia .videoFace img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.railPortrait {
+  object-position: center 32%;
+  mix-blend-mode: multiply;
+}
+.railMedia .videoFace {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.railMedia .videoFace i {
+  display: none;
+}
+.railMedia .videoFace:after {
+  content: "⛶";
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  color: white;
+  font: 19px/1 var(--sans);
+  text-shadow: 0px 1px 3px #142c1f;
+}
+.railWind,
+.onair {
+  position: absolute;
+  pointer-events: none;
+  top: 5px;
+  border-radius: 3px;
+  font: 700 9px/1 var(--sans);
+  padding: 4px 5px;
+  letter-spacing: 0.05em;
+}
+.railWind {
+  left: 5px;
+  background: #fcf4dded;
+  color: var(--green);
+  border: 1px solid #baaa87;
+}
+.onair {
+  right: 5px;
+  background: #173c2de0;
+  color: #fff7df;
+}
+.onair:before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: #b6da9d;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.seatCaption {
+  padding: 6px 8px 7px;
+  line-height: 1.15;
+}
+.seatCaption b {
+  display: block;
+  font:
+    700 16px/1.15 Georgia,
+    serif;
+  color: #2b402e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.seatCaption b small {
+  font: 11px var(--sans);
+  color: #615b4c;
+}
+.seatCaption > span {
+  font: 11px var(--sans);
+  color: #675d4b;
+}
+.cameraStandby {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  background: radial-gradient(ellipse at center, #44604c, #2d483a);
+  color: #f8edd1;
+}
+.cameraStandby b {
+  font: 900 clamp(25px, 2.8vw, 40px) / 1.3 var(--serif);
+  border: 1px solid #d4c09666;
+  border-radius: 50%;
+  width: 1.5em;
+  height: 1.5em;
+  display: grid;
+  place-content: center;
+  background: #65806655;
+}
+.cameraStandby span {
+  font-size: 10px;
+  color: #f3e5c5;
+}
+.bubbleRow,
+#commentatorBanter {
+  grid-column: 1/-1;
+  position: relative;
+}
+.bubbleRow:before {
+  content: "";
+  position: absolute;
+  left: var(--tail);
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-left: 1px solid #bbae8a;
+  border-top: 1px solid #bbae8a;
+  transform: translateX(-50%) rotate(45deg);
+  background: #fff9e9;
+  z-index: 1;
+}
+.speech {
+  border: 1px solid #bbae8a;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #d9cbae80;
+  padding: 10px 13px;
+  background: #fff9e9;
+  animation: bubblein 0.18s ease-out;
+}
+.speech p {
+  margin: 0;
+  font:
+    700 italic clamp(15px, 1.35vw, 20px) / 1.25 Georgia,
+    serif;
+}
+.speech small {
+  display: block;
+  color: #6a604f;
+  font: 11px/1.4 var(--sans);
+  margin-top: 5px;
+}
+.railBottom {
+  display: flex;
+  justify-content: flex-end;
+}
+.railBottom .replay {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.commentatorHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.commentatorHead img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border: 1px solid #b8aa83;
+  border-radius: 50%;
+}
+.commentatorHead b {
+  font:
+    700 16px Georgia,
+    serif;
+}
+.railSeat .railPortrait {
+  animation: facein 0.19s ease-in;
+}
+@keyframes bubblein {
+  from {
+    opacity: 0.5;
+    transform: translateY(-3px);
+  }
+}
+@keyframes facein {
+  from {
+    opacity: 0.85;
+  }
+}
+@media (max-width: 950px) {
+  .layout {
+    grid-template-columns: minmax(0, 2.55fr) minmax(204px, 1fr);
+    gap: 14px;
+  }
+  .peopleRail {
+    padding: 11px 9px 6px;
+  }
+  .railTop h2 {
+    font-size: 22px;
+  }
+  .railTop {
+    gap: 4px;
+  }
+  .railTop .cameraBtn {
+    font-size: 10px;
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  .railTop .ico {
+    width: 12px;
+  }
+  .railGrid {
+    gap: 7px;
+  }
+  .seatCaption {
+    padding: 4px 5px;
+  }
+  .seatCaption b {
+    font-size: 14px;
+  }
+  .speech {
+    padding: 8px;
+  }
+  .speech p {
+    font-size: 15px;
+  }
+  .cameraStandby b {
+    font-size: 24px;
+  }
+}
+@media (max-width: 700px) {
+  .layout {
+    display: flex;
+  }
+  .peopleRail {
+    align-self: stretch;
+    padding: 11px;
+  }
+  .railTop {
+    margin-bottom: 8px;
+  }
+  .railTop h2 {
+    font-size: 24px;
+  }
+  .railGrid {
+    gap: 9px;
+  }
+  .railMedia {
+    aspect-ratio: 1.95;
+  }
+  .railPortrait {
+    object-position: center 34%;
+  }
+  .railTop .cameraBtn {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .railBottom .replay {
+    padding: 5px;
+  }
+  .railSeat .seatCaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .seatCaption > span {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .speech p {
+    font-size: 16px;
+  }
+  .speech small {
+    font-size: 10px;
+  }
+  .railWind {
+    font-size: 8px;
+  }
+  .meta [data-action="music"] {
+    margin-left: auto;
+  }
+  #seatsCount {
+    display: block;
+  }
+}

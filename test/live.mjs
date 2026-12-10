@@ -106,7 +106,7 @@ async function passCalls(...pages) {
 async function hasRemoteFrames(page) {
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll(".seat video")].some(
+      [...document.querySelectorAll(".railSeat[data-me='false'] video")].some(
         (v) => v.videoWidth > 0 && v.currentTime > 0.15,
       ),
     null,
@@ -148,15 +148,19 @@ try {
   await hasRemoteFrames(b);
   await b.getByRole("button", { name: "Turn camera on" }).click();
   await hasRemoteFrames(a);
-  await b.locator(".seat .videoFace").first().click();
+  await b.locator(".railSeat[data-me='false'] .videoFace").first().click();
   await b.waitForFunction(
     () => document.querySelector(".bigVideo")?.videoWidth > 0,
   );
   await b.getByRole("button", { name: "Close dialog" }).click();
   await a.getByRole("button", { name: "Turn camera off" }).click();
-  await b.locator(".seat video").waitFor({ state: "detached" });
+  await b
+    .locator(".railSeat[data-me='false'] video")
+    .waitFor({ state: "detached" });
   await b.getByRole("button", { name: "Turn camera off" }).click();
-  await a.locator(".seat video").waitFor({ state: "detached" });
+  await a
+    .locator(".railSeat[data-me='false'] video")
+    .waitFor({ state: "detached" });
   console.log(
     "PASS: two-way camera frames, enlarged video, both cameras stopped.",
   );
@@ -164,8 +168,11 @@ try {
   const [spoken] = await Promise.all([waitForVoice(a, start), waitForVoice(b)]);
   const delay = Math.round(spoken.time - start);
   assert.ok(delay < 6500, "Spoken response took " + delay + " ms");
-  assert.equal(await a.locator(".banter h2").innerText(), "Uncle Says");
-  await b.locator(".banter h2").filter({ hasText: "Uncle Says" }).waitFor();
+  await a.locator("#speechBubble[data-speaker=uncle]").waitFor();
+  await a
+    .locator(".railSeat.talking[data-expression=teasing] img[src*=teasing]")
+    .waitFor();
+  await b.locator("#speechBubble[data-speaker=uncle]").waitFor();
   assert.ok(
     await a.evaluate(() =>
       window.audioChecks.some(
@@ -186,7 +193,7 @@ try {
   }
   const bStart = await discard(b);
   await waitForVoice(b, bStart);
-  await a.locator(".banter h2").filter({ hasText: "Jia Jia Says" }).waitFor();
+  await a.locator("#speechBubble[data-speaker=jia]").waitFor();
   await b.reload();
   await b.locator("#ownname").filter({ hasText: "Mei" }).waitFor();
   await b.getByRole("button", { name: "Table log" }).click();
@@ -212,7 +219,9 @@ try {
       .locator("#roastsource")
       .filter({ hasText: "Table commentator" })
       .waitFor();
-    assert.equal(await a.locator(".banter h2").innerText(), "Auntie Says");
+    await a
+      .locator("#commentatorBanter #speechBubble[data-speaker=auntie]")
+      .waitFor();
     console.log("PASS: four humans, a single commentator.");
   }
   await b.getByRole("button", { name: "Table settings" }).click();

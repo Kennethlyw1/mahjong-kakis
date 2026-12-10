@@ -1,8 +1,14 @@
 import { connect, request, subscribe } from "./network.js";
 import * as audio from "./audio.js";
 import * as camera from "./camera.js";
+import {
+  drawPeople,
+  expression,
+  portrait,
+  replayBubble,
+  onExpire,
+} from "./people.js";
 import { category } from "../supabase/functions/_shared/pack.js";
-import { speakers } from "../supabase/functions/_shared/voices.js";
 import {
   WINDS,
   WIND_CHARS,
@@ -62,7 +68,6 @@ let game = null,
   paused = false;
 let realtimeReady = false,
   nextSync = 0;
-const avatars = ["bot-uncle", "bot-auntie", "bot-uncle", "bot-jas"];
 const readId = () => new URL(location.href).searchParams.get("table");
 let id = readId(),
   primeTimer,
@@ -154,35 +159,27 @@ function updateCamera() {
       ["#after", 1],
     ])
       drawSeat($(sel), (game.seat + offset) % 4);
-    const me = game.seats[game.seat],
-      preview = on && me.peer ? videoFace(me.peer, "your") : "";
-    const el = $("#ownvideo");
-    if (el.dataset.view !== preview) {
-      el.innerHTML = preview;
-      el.dataset.view = preview;
-    }
+    drawPeople(game, {
+      streamFor: camera.streamFor,
+      videoFace,
+      attach: camera.attach,
+    });
   }
   camera.attach();
 }
+onExpire(() => {
+  if (game?.joined) render();
+});
 camera.onCameraState(updateCamera, toast);
 updateCamera();
 function drawSeat(el, i) {
   const p = game.seats[i],
     seatWind = WINDS[wind(game, i)];
-  const avatar =
-    p.persona === "uncle"
-      ? "bot-uncle"
-      : p.persona === "jia"
-        ? "bot-jas"
-        : p.persona === "auntie"
-          ? "bot-auntie"
-          : avatars[i];
-  const photo =
-    p.peer && camera.streamFor(p.peer)
-      ? videoFace(p.peer, p.name)
-      : p.bot
-        ? '<img class="avatar" src="/' + avatar + '.webp" alt="">'
-        : '<span class="humavatar">' + esc(p.name[0]) + "</span>";
+  const photo = p.bot
+    ? '<img class="avatar" src="' +
+      portrait(p, expression(game, i)) +
+      '" alt="">'
+    : '<span class="humavatar">' + esc(p.name[0]) + "</span>";
   const html =
     '<div class="seatinfo">' +
     photo +
@@ -390,31 +387,12 @@ function render() {
     !g.lastRoast?.play ||
       (g.lastRoast.play === g.river.length && g.lastRoast.round === g.round),
   );
-  if (g.lastRoast) {
-    const r = g.lastRoast,
-      el = $("#roast"),
-      speaker = speakers[r.speaker] || speakers.auntie;
-    const image = $(".portrait img");
-    if (image.dataset.person !== speaker.art) {
-      image.src = "/" + speaker.art + ".webp";
-      image.alt = speaker.name + " watching the table";
-      image.dataset.person = speaker.art;
-    }
-    $(".banter h2").textContent = speaker.title;
-    if (el.textContent !== r.text) {
-      el.textContent = r.text;
-      el.classList.remove("fresh");
-      void el.offsetWidth;
-      el.classList.add("fresh");
-    }
-    $("#roastsource").textContent =
-      (r.role === "commentator" ? "Table commentator" : speaker.name) +
-      " · " +
-      (r.source === "ai" ? "AI roast" : "House line") +
-      " on " +
-      tileName(r.tile);
-    drawSound();
-  }
+  drawPeople(g, {
+    streamFor: camera.streamFor,
+    videoFace,
+    attach: camera.attach,
+  });
+  drawSound();
 }
 function apply(next) {
   if (!next.joined) {
@@ -594,7 +572,7 @@ function invite() {
 function rules() {
   show(
     "How to play",
-    '<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then tap it again or choose <b>Discard tile</b>. Tap the discard pile to inspect all four rivers.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots at the table take turns roasting other players. At a four-human table, Auntie May is the commentator. Turn on Camera to share live video with this table. Tap a camera portrait to enlarge it. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>' +
+    '<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then tap it again or choose <b>Discard tile</b>. Tap the discard pile to inspect all four rivers.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots at the table take turns roasting other players. At a four-human table, Auntie May is the commentator. Turn on Camera in the player panel to share live video. Tap a camera to enlarge it. Roasts appear as speech bubbles from the speaker. Bot faces change as they think, tease, or win. The music and voice buttons above the table control them separately. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>' +
       button("close", "Got it", "red"),
   );
 }
@@ -675,8 +653,11 @@ document.addEventListener("click", async (e) => {
   } else if (a === "new") location.assign("/");
   else if (a === "sound") audio.toggleVoice();
   else if (a === "music") audio.toggleMusic();
-  else if (a === "replay") await audio.replay();
-  else if (a === "camera") await camera.toggle();
+  else if (a === "replay") {
+    replayBubble();
+    render();
+    await audio.replay();
+  } else if (a === "camera") await camera.toggle();
   else if (a === "watchcam") {
     const peer = b.dataset.peer,
       p = game.seats.find((s) => s.peer === peer);
