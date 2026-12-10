@@ -57,6 +57,7 @@ const button = (a, l, cls = "outline", disabled = false) =>
   l +
   "</button>";
 const modal = $("#dialog");
+let selectedClaim = null;
 let game = null,
   chosen = null,
   busy = false,
