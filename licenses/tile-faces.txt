@@ -1,0 +1,10 @@
+Mahjong tile face artwork (public/tiles/0.svg through 32.svg)
+FluffyStuff, riichi-mahjong-tiles, Regular set.
+Source: https://github.com/FluffyStuff/riichi-mahjong-tiles
+Revision: 26e127ba2117f45cdce5ea0225748cc0cfad3169
+Upstream license: https://github.com/FluffyStuff/riichi-mahjong-tiles/blob/26e127ba2117f45cdce5ea0225748cc0cfad3169/LICENSE.md
+
+Upstream public-domain dedication: "This work is in the public domain. For more information, visit https://creativecommons.org/publicdomain/zero/1.0/."
+The face graphics have been optimized with SVGO and renamed to match the game's tile indices. Upstream tile body graphics are omitted.
+
+White dragon (public/tiles/33.svg) is an original blue-frame illustration of the regional tile design, dedicated to the public domain under CC0 1.0 Universal.
