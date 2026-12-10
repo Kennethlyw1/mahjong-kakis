@@ -1,0 +1,143 @@
+import {connect,request,subscribe} from './network.js';
+import {WINDS,WIND_CHARS,tileName} from '../supabase/functions/_shared/tiles.js';
+import {tile} from './tiles-ui.js';
+const $=s=>document.querySelector(s);
+const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const paths={users:'<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2zM16 6a3 3 0 0 1 0 6m2 2a5 5 0 0 1 4 5"/>',book:'<path d="M3 4q6-2 9 1 3-3 9-1v14q-6-2-9 1-3-3-9-1zM12 5v14"/>',sound:'<path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',mute:'<path d="M3 9h4l6-5v16l-6-5H3zM17 9l5 6m0-6-5 6"/>',discard:'<rect x="5" y="4" width="11" height="15" rx="2"/><path d="m10 10 11 0m-3-3 3 3-3 3"/>',copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 7V3H3v14h4"/>'};
+const icon=name=>'<svg class="ico" focusable="false" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
+document.querySelectorAll('[data-ico]').forEach(n=>n.innerHTML=icon(n.dataset.ico));
+const button=(a,l,cls='outline',disabled=false)=>'<button class="'+cls+'" data-action="'+a+'" '+(disabled?'disabled':'')+'>'+l+'</button>';
+const modal=$('#dialog');
+let game=null,chosen=null,busy=false,syncing=false,syncAgain=false,unsub=null,interval=null,toastTimer,ctx,paused=false;
+let sound=localStorage.getItem('mk-sound')==='on';
+const avatars=['bot-uncle','bot-auntie','bot-uncle','bot-jas'];
+const readId=()=>new URL(location.href).searchParams.get('table');
+let id=readId();
+function toast(msg){$('#toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',3000);}
+function show(title,html,canClose=true){
+ $('#dialogtitle').textContent=title;$('#dialogbody').innerHTML=html;modal.setAttribute('aria-labelledby','dialogtitle');
+ modal.querySelector('[data-action=close]').hidden=!canClose;modal.oncancel=canClose?null:e=>e.preventDefault();
+ if(!modal.open)modal.showModal();
+}
+function chime(){
+ if(!sound)return;
+ try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
+ for(let i=0;i<2;i++){const o=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime+i*.035;o.type='triangle';o.frequency.setValueAtTime(830-i*180,t);o.frequency.exponentialRampToValueAtTime(190,t+.055);v.gain.setValueAtTime(.1,t);v.gain.exponentialRampToValueAtTime(.001,t+.065);o.connect(v).connect(ctx.destination);o.start(t);o.stop(t+.07);}}catch{}
+}
+function drawSound(){const b=$('[data-action=sound]');b.innerHTML=icon(sound?'sound':'mute');const label='Turn sound '+(sound?'off':'on');b.setAttribute('aria-label',label);b.title=label;}
+drawSound();
+function wind(g,i){return (i-g.dealer+4)%4;}
+function drawSeat(el,i){
+ const p=game.seats[i],seatWind=WINDS[wind(game,i)];
+ const photo=p.bot?'<img class="avatar" src="/'+avatars[i]+'.webp" alt="">':'<span class="humavatar">'+esc(p.name[0])+'</span>';
+ const html='<div class="seatinfo">'+photo+'<div><strong>'+esc(p.name)+'</strong><em>'+seatWind.toUpperCase()+' · '+(p.bot?'BOT':'KAKI')+'</em></div></div><div class="backs" aria-label="'+p.count+' concealed tiles">'+'<i></i>'.repeat(p.count)+'</div>'+melds(p.melds);
+ if(el.innerHTML!==html)el.innerHTML=html;
+ el.classList.toggle('playing',game.phase==='discard'&&game.turn===i);
+}
+function melds(items){
+ if(!items?.length)return '';
+ const txt=items.map(m=>m.kind+' '+m.tiles.map(tileName).join(', ')).join(' · ');
+ return '<button class="meldlabel" data-action="melds" aria-label="'+esc(txt)+'">'+items.length+' open set'+(items.length===1?'':'s')+'</button>';
+}
+function render(){
+ if(!game?.joined)return;
+ const g=game,my=g.seat,me=g.seats[my],active=g.turn===my&&g.phase==='discard',over=g.phase==='over';
+ $('#channel').textContent='Live table';$('#handno').textContent='HAND '+String(g.round).padStart(2,'0');
+ drawSeat($('#opposite'),(my+2)%4);drawSeat($('#before'),(my+3)%4);drawSeat($('#after'),(my+1)%4);
+ $('.compass b').textContent=WIND_CHARS[wind(g,g.turn)];$('#wall').textContent=g.wall+' tiles left';
+ $('.center').classList.toggle('has-river',g.river.length>0);
+ const river=g.river.filter(r=>!r.claimed).slice(-12),pool=river.map((r,i)=>tile(r.tile,{mini:true})).join('');
+ if($('#pool').innerHTML!==pool)$('#pool').innerHTML=pool;
+ $('#mywind').textContent=WINDS[wind(g,my)][0];$('#ownname').textContent=me.name==='You'?'Your hand':me.name+' · You';
+ $('#turntag').textContent=over?'Hand complete':g.claims.length?'Your call':active?'Your turn':'Waiting';
+ // Keep the drawn tile separate from the sorted rack, even if there is an identical tile.
+ const hand=[...g.hand];if(g.drawn!==null&&g.drawn!==undefined&&hand.includes(g.drawn)){hand.splice(hand.indexOf(g.drawn),1);hand.push(g.drawn);}
+ if(chosen!==null&&hand[chosen.index]!==chosen.tile)chosen=null;
+ const rack=hand.map((t,index)=>tile(t,{button:true,index,selected:chosen?.index===index,disabled:!active||busy,drawn:g.drawn!=null&&index===hand.length-1})).join('');
+ const focused=document.activeElement?.dataset.index;
+ if($('#rack').dataset.render!==rack){$('#rack').innerHTML=rack;$('#rack').dataset.render=rack;if(focused!=null)$('#rack [data-index="'+focused+'"]')?.focus({preventScroll:true});}
+ $('#mymelds').innerHTML=melds(me.melds);
+ let message='',moves='';
+ if(over){message=g.outcome.draw?'<b>The wall is empty.</b> A draw!':'<b class="won">'+esc(g.seats[g.outcome.seat].name)+(g.outcome.seat===my?' win':' wins')+'!</b> '+(g.outcome.selfDraw?'Self-draw.':'Claimed the discard.');moves=button('result','Show hand','outline')+button('deal','Deal again','red',busy);}
+ else if(g.claims.length){
+  message='<b>Your call.</b> '+esc(tileName(g.lastPlay.tile))+' from '+esc(g.seats[g.lastPlay.seat].name)+'.';
+  moves=g.claims.map((c,i)=>button('claim-'+i,c.kind==='hu'?'Hu!':c.kind==='pong'?'Pong':'Chow '+c.tiles.map(t=>t%9+1).join('·'),'red',busy)).join('')+button('pass','Pass','outline',busy);
+ }else if(active){
+  message=chosen?'<b>'+esc(tileName(chosen.tile))+'</b> selected.':'<b>Your turn.</b> Select a tile to discard.';
+  moves=(g.canWin?button('hu','Hu!','red',busy):'')+button('discard',icon('discard')+'Discard tile','red',chosen===null||busy);
+ }else{message=g.phase==='claim'?'<b>Checking claims…</b>':'<b>'+esc(g.seats[g.turn].name)+'’s turn.</b> '+(g.seats[g.turn].bot?'Thinking…':'Waiting for a discard.');moves=button('discard',icon('discard')+'Discard tile','red',true);}
+ $('#instruct').innerHTML=message;$('#moves').innerHTML=moves;
+ if(g.lastRoast){const r=g.lastRoast,el=$('#roast');if(el.textContent!==r.text){el.textContent=r.text;el.classList.remove('fresh');void el.offsetWidth;el.classList.add('fresh');}
+ $('#roastsource').textContent=(r.source==='ai'?'AI roast':'House line')+' · '+tileName(r.tile);}
+}
+function apply(next){
+ if(!next.joined){game=next;joinForm();return;}
+ if(game?.joined&&next.id===game.id&&next.revision<game.revision)return;
+ game=next;id=next.id;render();
+}
+async function sync(){
+ if(paused||document.hidden||!id||!game?.joined)return;
+ if(syncing||busy){syncAgain=true;return;}syncing=true;
+ try{do{syncAgain=false;const next=await request({id,action:'sync'});if(!busy)apply(next);}while(syncAgain&&!busy);}
+ catch{$('#channel').textContent='Reconnecting…';}finally{syncing=false;}
+}
+function watch(){
+ unsub?.();clearInterval(interval);unsub=subscribe(id,sync);
+ // The server clock advances bots and abandoned seats. Polling also heals missed events.
+ interval=setInterval(sync,1700);
+}
+async function play(action,payload={}){
+ if(busy||!game?.joined)return;busy=true;render();
+ try{
+  const next=await request({id,action,revision:game.revision,...payload});
+  if(action==='leave'){paused=true;unsub?.();clearInterval(interval);location.assign('/');return;}
+  if(action==='discard'||action==='hu'||action==='claim')chime();
+  chosen=null;apply(next);
+ }catch(e){if(e.state)apply(e.state);toast(e.message);}finally{busy=false;render();if(syncAgain)sync();}
+}
+function joinForm(){
+ if(game?.full){show('Table full','<p>All four seats are taken. You can start another table with three bots.</p>'+button('new','Start a table','red'),false);return;}
+ show('Take a seat','<p>Join the hand in progress. A bot will pass its tiles to you.</p><form id="join"><label for="nickname">Your nickname</label><input id="nickname" type="text" maxlength="18" required placeholder="e.g. Mei" autocomplete="nickname"><p class="error" id="joinerr" role="alert"></p><div class="buttonrow"><button class="red">Join table</button>'+button('new','Start my own table','textbtn')+'</div></form>',false);
+ $('#join').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{const name=$('#nickname').value.trim();const next=await request({action:'join',id,name});localStorage.setItem('mk-name',name);modal.close();apply(next);watch();}catch(err){$('#joinerr').textContent=err.message;e.submitter.disabled=false;}};
+}
+async function init(){
+ try{
+  await connect();
+  const next=id?await request({action:'sync',id}):await request({action:'create',name:localStorage.getItem('mk-name')||'You'});
+  id=next.id;const u=new URL(location.href);u.searchParams.set('table',id);history.replaceState(null,'',u);
+  apply(next);if(next.joined)watch();
+ }catch(e){$('#channel').textContent='Connection needed';show('Take a seat','<p>'+esc(e.message)+'</p><div class="buttonrow">'+button('retry','Retry connection','red')+(id?button('new','Start a new table','outline'):'')+'</div>',false);}
+}
+function invite(){
+ if(!game?.joined){toast('Join a table to invite your kakis.');return;}
+ const n=game.seats.filter(p=>!p.bot).length;
+ show('Invite your kakis','<p>'+n+' of 4 seats taken. A friend can replace a bot and play straight away.</p><label for="inviteurl">Table link</label><input id="inviteurl" type="text" readonly value="'+esc(location.href)+'"><div class="buttonrow">'+button('copy',icon('copy')+'Copy link','red')+(navigator.share?button('share','Share…'):'')+'</div>');
+}
+function rules(){
+ show('How to play','<p><b>Singapore house rules · Quick hand</b></p><ol class="rules"><li>Draw automatically on your turn. Tap one tile to select it, then <b>Discard tile</b>.</li><li>Make four sets and a pair. A set is three identical tiles or three consecutive numbers of one suit. Seven distinct pairs also wins.</li><li>Call <b>Pong</b> for three of a kind. <b>Chow</b> a sequence from the player before you. You have 18 seconds to claim.</li><li>Call <b>Hu!</b> to win. Hu takes priority over pong, then chow. Tied claims go to the nearest player in turn order.</li></ol><p>136 tiles, no flowers, kongs or scoring. Bots fill empty seats. After 95 seconds away, a bot takes over your hand.</p>'+button('close','Got it','red'));
+}
+function settings(){
+ if(!game?.joined)return;
+ show('Table settings','<form id="rename"><label for="newname">Your nickname</label><input type="text" id="newname" maxlength="18" required value="'+esc(game.seats[game.seat].name)+'"><div class="buttonrow"><button class="outline">Save nickname</button></div></form><h3>At this table</h3><div class="peoplelist">'+game.seats.map((s,i)=>'<div><b>'+esc(s.name)+'</b><small>'+WINDS[wind(game,i)]+' · '+(s.bot?'Bot':i===game.seat?'You':'Friend')+'</small></div>').join('')+'</div><div class="buttonrow">'+button('leavecheck','Leave table','textbtn')+'</div>');
+ $('#rename').onsubmit=async e=>{e.preventDefault();const name=$('#newname').value.trim();if(!name)return;await play('rename',{name});if(game.seats[game.seat].name===name){localStorage.setItem('mk-name',name);modal.close();toast('Nickname saved');}};
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.tile!=null){chosen={index:Number(b.dataset.index),tile:Number(b.dataset.tile)};render();return;}
+ const a=b.dataset.action;
+ if(a==='rules')rules();else if(a==='settings')settings();else if(a==='invite')invite();
+ else if(a==='close')modal.close();else if(a==='retry'){modal.close();init();}else if(a==='new')location.assign('/');
+ else if(a==='sound'){sound=!sound;localStorage.setItem('mk-sound',sound?'on':'off');drawSound();chime();}
+ else if(a==='copy'){try{await navigator.clipboard.writeText(location.href);b.textContent='Copied!';}catch{$('#inviteurl').select();toast('Select and copy the table link');}}
+ else if(a==='share'){try{await navigator.share({title:'Mahjong Kakis',text:'Come, take a seat!',url:location.href});}catch{}}
+ else if(a==='discard'&&chosen)await play('discard',{tile:chosen.tile});
+ else if(a==='deal'||a==='hu')await play(a);
+ else if(a==='pass'||a?.startsWith('claim-'))await play('claim',{choice:a==='pass'?-1:Number(a.slice(6))});
+ else if(a==='history')show('Table log','<ol class="log">'+(game?.history||[]).map(line=>'<li>'+esc(line)+'</li>').join('')+'</ol>');
+ else if(a==='melds')show('Open sets','<div>'+game.seats.filter(s=>s.melds.length).map(s=>'<p><b>'+esc(s.name)+'</b><br>'+s.melds.map(m=>esc(m.kind)+': '+m.tiles.map(tileName).join(', ')).join('<br>')+'</p>').join('')+'</div>');
+ else if(a==='result'){const s=game.seats[game.outcome?.seat];show('Hand result',s?'<p><b>'+esc(s.name)+'</b> won with '+s.winningHand.map(tileName).join(', ')+'.</p>'+s.melds.map(m=>'<p>'+m.kind+' · '+m.tiles.map(tileName).join(', ')+'</p>').join(''):'<p>The wall ran out. This hand is a draw.</p>');}
+ else if(a==='leavecheck')show('Leave this table?','<p>A bot will take over your seat. Your kakis can keep playing.</p><div class="buttonrow">'+button('leave','Leave table','red')+button('close','Stay')+'</div>');
+ else if(a==='leave')await play('leave');
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});window.addEventListener('online',sync);
+init();

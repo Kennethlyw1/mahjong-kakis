@@ -1,0 +1,1 @@
+{"name":"mahjong-kakis","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"node server/dev.js","build":"node build.js","test":"node --test test/*.test.js"},"dependencies":{"@supabase/supabase-js":"^2.95.0"},"devDependencies":{"esbuild":"^0.25.0"}}
